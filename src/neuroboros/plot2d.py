@@ -443,6 +443,31 @@ class Image:
         save(fn, self.img)
 
 
+def _draw_outline(img, pixel_to_vertex, labels, space, mask, parc, parc_kwargs, color, width):
+    """Paint region borders on the rendered image ``img`` (H, W, 3 or 4). A border pixel is a pixel whose label differs from
+    the pixel to its right or below; NaN-labelled (and background) pixels count as one 'no label' region, and a border is
+    only drawn if at least one of the two sides has a label."""
+    lab = np.asarray(unmask_and_upsample(np.asarray(labels, dtype=float), space, mask, nn=True, parc=parc, parc_kwargs=parc_kwargs))
+    lab = np.concatenate([lab, [np.nan, np.nan]])                       # the gyri / background entries prepare_data appends
+    L = lab[pixel_to_vertex]
+    L = np.where(np.isnan(L), -np.inf, L)                               # no label
+    edge = np.zeros(L.shape, bool)
+    dx = (L[:, 1:] != L[:, :-1]) & ((L[:, 1:] > -np.inf) | (L[:, :-1] > -np.inf))
+    dy = (L[1:] != L[:-1]) & ((L[1:] > -np.inf) | (L[:-1] > -np.inf))
+    edge[:, 1:] |= dx
+    edge[1:] |= dy
+    if width > 1:                                                       # widen by one pixel per extra unit of width
+        from scipy.ndimage import binary_dilation
+
+        edge = binary_dilation(edge, iterations=int(width) - 1)
+    img = img.copy()
+    c = np.asarray(color, dtype=float)
+    img[edge, : len(c)] = c[: img.shape[-1]]
+    if img.shape[-1] == 4 and len(c) == 3:
+        img[edge, 3] = 1.0
+    return img
+
+
 def brain_plot(
     values,
     cmap=None,
@@ -465,8 +490,20 @@ def brain_plot(
     fn=None,
     parc=None,
     parc_kwargs=None,
+    outline=None,
+    outline_color=(0.0, 0.0, 0.0),
+    outline_width=1,
     **kwargs,
 ):
+    """Plot vertex values on the 2D brain image.
+
+    ``outline`` draws region borders on top of the map. It is a label array in the same vertex space as ``values``
+    (e.g. a parcellation from ``nb.parcellation``, one integer per vertex; with ``parc`` the labels are per parcel, like
+    ``values``). A line is drawn wherever neighbouring pixels belong to different labels, so every region of the
+    parcellation gets a border. NaN means "no label": borders are drawn between a label and NaN but not between two NaN
+    pixels. To outline only some regions, set the labels of the others to NaN (or give one label per group).
+    ``outline_color`` is RGB(A) in 0-1, ``outline_width`` the line width in pixels at the rendered resolution.
+    """
     if output is None and fn is None:
         output = "pillow"
 
@@ -542,6 +579,11 @@ def brain_plot(
         PLOT_MAPPING[surf_type] = mapping
 
     img = prepared_values[PLOT_MAPPING[surf_type]]
+
+    if outline is not None:
+        img = _draw_outline(
+            img, PLOT_MAPPING[surf_type], outline, space, mask, parc, parc_kwargs, outline_color, outline_width
+        )
 
     if output == "raw":
         if return_scale:
