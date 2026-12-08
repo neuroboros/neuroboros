@@ -502,7 +502,8 @@ def brain_plot(
     ``values``). A line is drawn wherever neighbouring pixels belong to different labels, so every region of the
     parcellation gets a border. NaN means "no label": borders are drawn between a label and NaN but not between two NaN
     pixels. To outline only some regions, set the labels of the others to NaN (or give one label per group).
-    ``outline_color`` is RGB(A) in 0-1, ``outline_width`` the line width in pixels at the rendered resolution.
+    ``outline_color`` is RGB(A) in 0-1. ``outline_width`` sets the line thickness: the line is
+    ``2 * outline_width - 1`` pixels wide at the rendered resolution (1, 3, 5, ...).
     """
     if output is None and fn is None:
         output = "pillow"
