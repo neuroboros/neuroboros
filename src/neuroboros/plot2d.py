@@ -272,6 +272,15 @@ def prepare_data(
         values, space, mask, nn=nn, parc=parc, parc_kwargs=parc_kwargs
     )
 
+    if cmap is None and values.ndim == 2:
+        # RGB(A) values: vertices without a value (e.g. masked-out medial wall) show the background surface instead of turning black
+        nan_rows = np.isnan(values).any(axis=1)
+        if nan_rows.any():
+            is_gyri = _get_gyri_mask() if use_sulci else np.ones(len(values), bool)
+            bg = np.where(is_gyri[:, np.newaxis], gyri_color, sulci_color)
+            values = values.copy()
+            values[nan_rows] = bg[nan_rows, : values.shape[1]]
+
     if cmap is not None:
         nan_mask = np.isnan(values)
         values = to_color(values, cmap, vmax, vmin)
