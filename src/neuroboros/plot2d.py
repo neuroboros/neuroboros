@@ -175,6 +175,7 @@ def unmask_and_upsample(values, space, mask, nn=True, parc=None, parc_kwargs=Non
             )
     else:
         boundary = None
+        mask_kwargs = {}
 
     ico = int(space.split("-ico")[1])
     nv = ico**2 * 10 + 2
