@@ -175,6 +175,7 @@ def unmask_and_upsample(values, space, mask, nn=True, parc=None, parc_kwargs=Non
             )
     else:
         boundary = None
+        mask_kwargs = {}
 
     ico = int(space.split("-ico")[1])
     nv = ico**2 * 10 + 2
@@ -263,6 +264,7 @@ def prepare_data(
     background_color=[1.0, 1.0, 1.0, 0.0],
     gyri_color=[0.8, 0.8, 0.8, 1.0],
     sulci_color=[0.6, 0.6, 0.6, 1.0],
+    use_sulci=True,
     parc=None,
     parc_kwargs=None,
 ):
@@ -270,15 +272,31 @@ def prepare_data(
         values, space, mask, nn=nn, parc=parc, parc_kwargs=parc_kwargs
     )
 
+    if cmap is None and values.ndim == 2:
+        # RGB(A) values: vertices without a value (e.g. masked-out medial wall) show the background surface instead of turning black
+        nan_rows = np.isnan(values).any(axis=1)
+        if nan_rows.any():
+            is_gyri = _get_gyri_mask() if use_sulci else np.ones(len(values), bool)
+            bg = np.where(is_gyri[:, np.newaxis], gyri_color, sulci_color)
+            values = values.copy()
+            values[nan_rows] = bg[nan_rows, : values.shape[1]]
+
     if cmap is not None:
         nan_mask = np.isnan(values)
         values = to_color(values, cmap, vmax, vmin)
-        is_gyri = _get_gyri_mask()
-        bg = np.where(is_gyri[:, np.newaxis], gyri_color, sulci_color)
+        if use_sulci:
+            is_gyri = _get_gyri_mask()
+            bg = np.where(is_gyri[:, np.newaxis], gyri_color, sulci_color)
+        else:
+            bg = np.tile(gyri_color, (len(values), 1))
         if alpha is not None:
             alpha = np.clip(alpha, 0.0, 1.0)
-            alpha = unmask_and_upsample(alpha, space, mask, nn=nn)[:, np.newaxis]
-            alpha[nan_mask] = 0.0
+            if np.ndim(alpha) == 0:
+                # scalar alpha: broadcast uniformly; NaN vertices handled below
+                pass
+            else:
+                alpha = unmask_and_upsample(alpha, space, mask, nn=nn)[:, np.newaxis]
+                alpha[nan_mask] = 0.0
             values[:, :3] = values[:, :3] * alpha + bg[:, :3] * (1.0 - alpha)
         values[nan_mask] = bg[nan_mask]
 
@@ -457,6 +475,7 @@ def brain_plot(
     background_color=[1.0, 1.0, 1.0, 0.0],
     gyri_color=[0.8, 0.8, 0.8, 1.0],
     sulci_color=[0.6, 0.6, 0.6, 1.0],
+    use_sulci=True,
     colorbar=True,
     output=None,
     scale=None,
@@ -526,6 +545,7 @@ def brain_plot(
         background_color=background_color,
         gyri_color=gyri_color,
         sulci_color=sulci_color,
+        use_sulci=use_sulci,
         parc=parc,
         parc_kwargs=parc_kwargs,
     )
